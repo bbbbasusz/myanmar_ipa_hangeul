@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>미얀마어 표기 변환기</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&family=Noto+Sans+Myanmar:wght@300;400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --card-bg: #1e293b;
+            --accent-color: #6366f1;
+            --text-main: #f1f5f9;
+            --text-muted: #94a3b8;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            font-family: 'Inter', 'Noto Sans Myanmar', sans-serif;
+            min-height: 100vh;
+            background: radial-gradient(circle at top left, #1e1b4b 0%, #0f172a 100%);
+        }
+
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 1.5rem;
+        }
+
+        .output-box {
+            min-height: 80px;
+            transition: all 0.3s ease;
+        }
+
+        .copy-btn {
+            background: rgba(99, 102, 241, 0.1);
+            border: 1px solid rgba(99, 102, 241, 0.2);
+            transition: all 0.2s ease;
+        }
+
+        .copy-btn:hover {
+            background: rgba(99, 102, 241, 0.3);
+            transform: translateY(-1px);
+        }
+
+        .copy-btn:active {
+            transform: translateY(0);
+        }
+
+        textarea::placeholder {
+            color: #475569;
+        }
+
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="max-w-4xl mx-auto">
+        <header class="mb-10 text-center">
+            <h1 class="text-4xl font-light tracking-tight mb-2">미얀마어 표기 변환기</h1>
+            <p class="text-slate-400 font-light">Myanmar Transliteration & Transcription</p>
+        </header>
+
+        <div class="grid gap-8">
+            <section class="glass-panel p-6">
+                <label class="block text-sm font-semibold text-indigo-400 mb-3 uppercase tracking-wider">입력 (Myanmar Script)</label>
+                <textarea 
+                    id="myanmarInput"
+                    class="w-full myanmar bg-slate-900/50 border border-slate-700 rounded-xl p-4 text-xl md:text-2xl outline-none focus:border-indigo-500 transition-colors duration-300 resize-none min-h-[160px]"
+                    placeholder="예: ဆိုးလ်နဲ့ ဘူဆန်ကို အပတ်စဉ် သွတ်လှယ် သွားနေရတယ်။"
+                ></textarea>
+            </section>
+
+            <div class="grid grid-cols-1 gap-6">
+                <div class="glass-panel p-6 relative">
+                    <div class="flex justify-between items-center mb-3">
+                        <label class="text-sm font-semibold text-emerald-400 uppercase tracking-wider">로마자 (Latin)</label>
+                        <button onclick="copyToClipboard('romanOutput')" class="copy-btn px-3 py-1 rounded-lg text-xs text-emerald-300">복사</button>
+                    </div>
+                    <div id="romanOutput" class="output-box text-lg font-light leading-relaxed whitespace-pre-wrap font-mono"></div>
+                </div>
+
+                <div class="glass-panel p-6 relative">
+                    <div class="flex justify-between items-center mb-3">
+                        <label class="text-sm font-semibold text-amber-400 uppercase tracking-wider">IPA (mfa)</label>
+                        <button onclick="copyToClipboard('ipaOutput')" class="copy-btn px-3 py-1 rounded-lg text-xs text-amber-300">복사</button>
+                    </div>
+                    <div id="ipaOutput" class="output-box text-lg font-light leading-relaxed whitespace-pre-wrap"></div>
+                </div>
+
+                <div class="glass-panel p-6 relative">
+                    <div class="flex justify-between items-center mb-3">
+                        <label class="text-sm font-semibold text-rose-400 uppercase tracking-wider">한글 표기 (Hangul)</label>
+                        <button onclick="copyToClipboard('koreanOutput')" class="copy-btn px-3 py-1 rounded-lg text-xs text-rose-300">복사</button>
+                    </div>
+                    <div id="koreanOutput" class="output-box text-xl font-normal leading-relaxed whitespace-pre-wrap tracking-wide"></div>
+                </div>
+            </div>
+        </div>
+
+        <footer class="mt-12 text-center text-slate-500 text-sm font-light">
+            <p>자동 변환 기능이 활성화되어 있습니다.</p>
+        </footer>
+    </div>
+
+    <div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 px-6 py-3 bg-slate-800 text-white rounded-full text-sm opacity-0 pointer-events-none transition-opacity duration-300 z-50">복사되었습니다!</div>
+
+    <script>
+        // 원본 데이터 (그대로 유지)
+        const originalData = [
+            {m: 'က', r: 'k', i: 'k', i_v: 'ɡ', k: 'ㄲ', k_v: 'ㄱ'},
+            {m: 'ခ', r: 'hk', i: 'kʰ', i_v: 'ɡ', k: 'ㅋ', k_v: 'ㄱ'},
+            {m: 'ဂ', r: 'g', i: 'ɡ', i_v: 'ɡ', k: 'ㄱ', k_v: 'ㄱ'},
+            {m: 'ဃ', r: 'gh', i: 'ɡ', i_v: 'ɡ', k: 'ㄱ', k_v: 'ㄱ'},
+            {m: 'င', r: 'ng', i: 'ŋ', i_v: 'ŋ', k: '응ㅇ', k_v: '응ㅇ'},
+            {m: 'စ', r: 'c', i: 's', i_v: 'z', k: 'ㅅ', k_v: 'ㅈ'},
+            {m: 'ဆ', r: 'hc', i: 'sʰ', i_v: 'z', k: 'ㅅ', k_v: 'ㅈ'},
+            {m: 'ဇ', r: 'j', i: 'z', i_v: 'z', k: 'ㅈ', k_v: 'ㅈ'},
+            {m: 'ဈ', r: 'jh', i: 'z', i_v: 'z', k: 'ㅈ', k_v: 'ㅈ'},
+            {m: 'ည', r: 'ny', i: 'ɲ', i_v: 'ɲ', k: 'ㄴ*', k_v: 'ㄴ*'},
+            {m: 'ဋ', r: 'ṭ', i: 't', i_v: 'd', k: 'ㄸ', k_v: 'ㄷ'},
+            {m: 'ဌ', r: 'hṭ', i: 'tʰ', i_v: 'd', k: 'ㅌ', k_v: 'ㄷ'},
+            {m: 'ဍ', r: 'ḍ', i: 'd', i_v: 'd', k: 'ㄷ', k_v: 'ㄷ'},
+            {m: 'ဎ', r: 'ḍh', i: 'd', i_v: 'd', k: 'ㄷ', k_v: 'ㄷ'},
+            {m: 'ဏ', r: 'n', i: 'n', i_v: 'n', k: 'ㄴ', k_v: 'ㄴ'},
+            {m: 'တ', r: 't', i: 't', i_v: 'd', k: 'ㄸ', k_v: 'ㄷ'},
+            {m: 'ထ', r: 'ht', i: 'tʰ', i_v: 'd', k: 'ㅌ', k_v: 'ㄷ'},
+            {m: 'ဒ', r: 'd', i: 'd', i_v: 'd', k: 'ㄷ', k_v: 'ㄷ'},
+            {m: 'ဓ', r: 'dh', i: 'd', i_v: 'd', k: 'ㄷ', k_v: 'ㄷ'},
+            {m: 'န', r: 'n', i: 'n', i_v: 'n', k: 'ㄴ', k_v: 'ㄴ'},
+            {m: 'ပ', r: 'p', i: 'p', i_v: 'b', k: 'ㅃ', k_v: 'ㅂ'},
+            {m: 'ဖ', r: 'hp', i: 'pʰ', i_v: 'b', k: 'ㅍ', k_v: 'ㅂ'},
+            {m: 'ဗ', r: 'b', i: 'b', i_v: 'b', k: 'ㅂ', k_v: 'ㅂ'},
+            {m: 'ဘ', r: 'bh', i: 'b', i_v: 'b', k: 'ㅂ', k_v: 'ㅂ'},
+            {m: 'မ', r: 'm', i: 'm', i_v: 'm', k: 'ㅁ', k_v: 'ㅁ'},
+            {m: 'ယ', r: 'y', i: 'j', i_v: 'j', k: 'ㅇ*', k_v: 'ㅇ*'},
+            {m: 'ရ', r: 'r', i: 'j', i_v: 'j', k: 'ㅇ*', k_v: 'ㅇ*'},
+            {m: 'လ', r: 'l', i: 'l', i_v: 'l', k: 'ㄹ', k_v: 'ㄹ'},
+            {m: 'ဝ', r: 'w', i: 'w', i_v: 'w', k: 'ㅇ**', k_v: 'ㅇ**'},
+            {m: 'သ', r: 's', i: 'θ', i_v: 'θ', k: 'ㅅ', k_v: 'ㅅ'},
+            {m: '.', r: '0', i: '0', i_v: '0', k: '', k_v: ''},
+            {m: 'ဟ', r: 'h', i: 'h', i_v: 'h', k: 'ㅎ', k_v: 'ㅎ'},
+            {m: 'ဠ', r: 'l', i: 'l', i_v: 'l', k: 'ㄹ', k_v: 'ㄹ'},
+            {m: 'အ', r: '', i: 'ʔ', i_v: 'ʔ', k: 'ㅇ', k_v: 'ㅇ'},
+            {m: '.', r: '0', i: '0', i_v: '0', k: '', k_v: ''},
+            {m: 'ကျ', r: 'ky', i: 'tɕ', i_v: 'dʑ', k: 'ㅉ', k_v: 'ㅈ'},
+            {m: 'ကြ', r: 'kr', i: 'tɕ', i_v: 'dʑ', k: 'ㅉ', k_v: 'ㅈ'},
+            {m: 'ချ', r: 'hky', i: 'tɕʰ', i_v: 'dʑ', k: 'ㅊ', k_v: 'ㅈ'},
+            {m: 'ခြ', r: 'hkr', i: 'tɕʰ', i_v: 'dʑ', k: 'ㅊ', k_v: 'ㅈ'},
+            {m: 'ဂျ', r: 'gy', i: 'dʑ', i_v: 'dʑ', k: 'ㅈ', k_v: 'ㅈ'},
+            {m: 'ဂြ', r: 'gr', i: 'dʑ', i_v: 'dʑ', k: 'ㅈ', k_v: 'ㅈ'},
+            {m: 'ဃျ', r: 'ghy', i: 'dʑ', i_v: 'dʑ', k: 'ㅈ', k_v: 'ㅈ'},
+            {m: 'ဃြ', r: 'ghr', i: 'dʑ', i_v: 'dʑ', k: 'ㅈ', k_v: 'ㅈ'},
+            {m: 'ဉ', r: 'ny', i: 'ɲ', i_v: 'ɲ', k: 'ㄴ*', k_v: 'ㄴ*'},
+            {m: 'ညှ', r: 'hny', i: 'ɲ̥', i_v: 'ɲ̥', k: '흐ㄴ*', k_v: '흐ㄴ*'},
+            {m: 'ဉှ', r: 'hny', i: 'ɲ̥', i_v: 'ɲ̥', k: '흐ㄴ*', k_v: '흐ㄴ*'},
+            {m: 'ဏှ', r: 'hn', i: 'n̥', i_v: 'n̥', k: '흐ㄴ', k_v: '흐ㄴ'},
+            {m: 'နှ', r: 'hn', i: 'n̥', i_v: 'n̥', k: '흐ㄴ', k_v: '흐ㄴ'},
+            {m: 'ယှ', r: 'hy', i: 'ʃ', i_v: 'ʃ', k: 'ㅅ*', k_v: 'ㅅ*'},
+            {m: 'ရှ', r: 'hr', i: 'ʃ', i_v: 'ʃ', k: 'ㅅ*', k_v: 'ㅅ*'},
+            {m: 'ရွှ', r: 'hrw', i: 'ʃw', i_v: 'ʃw', k: '슈ㅇ**', k_v: '슈ㅇ**'},
+            {m: 'သျှ', r: 'hsy', i: 'ʃ', i_v: 'ʃ', k: 'ㅅ*', k_v: 'ㅅ*'},
+            {m: 'လျှ', r: 'hly', i: 'ʃ', i_v: 'ʃ', k: 'ㅅ*', k_v: 'ㅅ*'},
+            {m: 'လှ', r: 'hl', i: 'l̥', i_v: 'l̥', k: '흘ㄹ', k_v: '흘ㄹ'},
+            {m: 'ဠှ', r: 'hl', i: 'l̥', i_v: 'l̥', k: '흘ㄹ', k_v: '흘ㄹ'},
+
+            {m: 'ဣ', r: 'i.', i: 'ʔḭ', k: '이'},
+            {m: 'ဤ', r: 'i', i: 'ʔì', k: '이'},
+            {m: 'ဥ', r: 'u.', i: 'ʔṵ', k: '우'},
+            {m: 'ဦ', r: 'u', i: 'ʔù', k: '우'},
+            {m: 'ဦး', r: 'u:', i: 'ʔú', k: '우'},
+            {m: 'ဧ', r: 'e', i: 'ʔè', k: '에'},
+            {m: 'ဩ', r: 'au:', i: 'ʔɔ́', k: '오'},
+            {m: 'ဪ', r: 'au', i: 'ʔɔ̀', k: '오'},
+
+            {m: '', r: 'a.', i: 'a̰', k: 'ㅏ', k_j: 'ㅑ', k_j_m: 'ㅣ아', k_w: 'ㅘ', k_w_m: 'ㅜ아'},
+            {m: 'ာ', r: 'a', i: 'à', k: 'ㅏ', k_j: 'ㅑ', k_j_m: 'ㅣ아', k_w: 'ㅘ', k_w_m: 'ㅜ아'},
+            {m: 'ား', r: 'a:', i: 'á', k: 'ㅏ', k_j: 'ㅑ', k_j_m: 'ㅣ아', k_w: 'ㅘ', k_w_m: 'ㅜ아'},
+            {m: 'ဲ့', r: 'ai.', i: 'ɛ̰', k: 'ㅐ', k_j: 'ㅒ', k_j_m: 'ㅣ애', k_w: 'ㅙ', k_w_m: 'ㅜ애'},
+            {m: 'ယ်', r: 'ai', i: 'ɛ̀', k: 'ㅐ', k_j: 'ㅒ', k_j_m: 'ㅣ애', k_w: 'ㅙ', k_w_m: 'ㅜ애'},
+            {m: 'ဲ', r: 'ai:', i: 'ɛ́', k: 'ㅐ', k_j: 'ㅒ', k_j_m: 'ㅣ애', k_w: 'ㅙ', k_w_m: 'ㅜ애'},
+            {m: 'ည့်', r: 'any.', i: 'ɛ̰', k: 'ㅐ', k_j: 'ㅣ', k_j_m: 'ㅣ', k_w: 'ㅙ', k_w_m: 'ㅜ애'},
+            {m: 'ည်', r: 'any', i: 'ɛ̀', k: 'ㅐ', k_j: 'ㅣ', k_j_m: 'ㅣ', k_w: 'ㅙ', k_w_m: 'ㅜ애'},
+            {m: 'ည်း', r: 'any:', i: 'ɛ́', k: 'ㅐ', k_j: 'ㅣ', k_j_m: 'ㅣ', k_w: 'ㅙ', k_w_m: 'ㅜ애'},
+            {m: 'ိ', r: 'i.', i: 'ḭ', k: 'ㅣ', k_j: 'ㅣ', k_j_m: 'ㅣ', k_w: 'ㅟ', k_w_m: 'ㅜ이'},
+            {m: 'ီ', r: 'i', i: 'ì', k: 'ㅣ', k_j: 'ㅣ', k_j_m: 'ㅣ', k_w: 'ㅟ', k_w_m: 'ㅜ이'},
+            {m: 'ီး', r: 'i:', i: 'í', k: 'ㅣ', k_j: 'ㅣ', k_j_m: 'ㅣ', k_w: 'ㅟ', k_w_m: 'ㅜ이'},
+            {m: 'ည့်', r: 'any.', i: 'ḭ', k: 'ㅣ', k_j: 'ㅣ', k_j_m: 'ㅣ', k_w: 'ㅟ', k_w_m: 'ㅜ이'},
+            {m: 'ည်', r: 'any', i: 'ì', k: 'ㅣ', k_j: 'ㅣ', k_j_m: 'ㅣ', k_w: 'ㅟ', k_w_m: 'ㅜ이'},
+            {m: 'ည်း', r: 'any:', i: 'í', k: 'ㅣ', k_j: 'ㅣ', k_j_m: 'ㅣ', k_w: 'ㅟ', k_w_m: 'ㅜ이'},
+            {m: 'ု', r: 'u.', i: 'ṵ', k: 'ㅜ', k_j: 'ㅠ', k_j_m: 'ㅣ우', k_w: 'ㅜ', k_w_m: 'ㅜ'},
+            {m: 'ူ', r: 'u', i: 'ù', k: 'ㅜ', k_j: 'ㅠ', k_j_m: 'ㅣ우', k_w: 'ㅜ', k_w_m: 'ㅜ'},
+            {m: 'ူး', r: 'u:', i: 'ú', k: 'ㅜ', k_j: 'ㅠ', k_j_m: 'ㅣ우', k_w: 'ㅜ', k_w_m: 'ㅜ'},
+            {m: 'ေ့', r: 'e.', i: 'ḛ', k: 'ㅔ', k_j: 'ㅣ', k_j_m: 'ㅣ', k_w: 'ㅞ', k_w_m: 'ㅜ에'},
+            {m: 'ေ', r: 'e', i: 'è', k: 'ㅔ', k_j: 'ㅣ', k_j_m: 'ㅣ', k_w: 'ㅞ', k_w_m: 'ㅜ에'},
+            {m: 'ေး', r: 'e:', i: 'é', k: 'ㅔ', k_j: 'ㅣ', k_j_m: 'ㅣ', k_w: 'ㅞ', k_w_m: 'ㅜ에'},
+            {m: 'ော့', r: 'au.', i: 'ɔ̰', k: 'ㅗ', k_j: 'ㅛ', k_j_m: 'ㅣ오', k_w: 'ㅝ', k_w_m: 'ㅜ오'},
+            {m: 'ော်', r: 'au', i: 'ɔ̀', k: 'ㅗ', k_j: 'ㅛ', k_j_m: 'ㅣ오', k_w: 'ㅝ', k_w_m: 'ㅜ오'},
+            {m: 'ော', r: 'au:', i: 'ɔ́', k: 'ㅗ', k_j: 'ㅛ', k_j_m: 'ㅣ오', k_w: 'ㅝ', k_w_m: 'ㅜ오'},
+            {m: 'ို့', r: 'ui.', i: 'o̰', k: 'ㅗ', k_j: 'ㅛ', k_j_m: 'ㅣ오', k_w: 'ㅝ', k_w_m: 'ㅜ오'},
+            {m: 'ို', r: 'ui', i: 'ò', k: 'ㅗ', k_j: 'ㅛ', k_j_m: 'ㅣ오', k_w: 'ㅝ', k_w_m: 'ㅜ오'},
+            {m: 'ိုး', r: 'ui:', i: 'ó', k: 'ㅗ', k_j: 'ㅛ', k_j_m: 'ㅣ오', k_w: 'ㅝ', k_w_m: 'ㅜ오'},
+            {m: 'က်', r: 'ak', i: 'ɛʔ', k: 'ㅐ으', k_j: 'ㅒ으', k_j_m: 'ㅣ애으', k_w: 'ㅙ으', k_w_m: 'ㅜ애으'},
+            {m: 'ောက်', r: 'auk', i: 'aʊʔ', k: 'ㅏ우으', k_j: 'ㅑ우으', k_j_m: 'ㅣ아우으', k_w: 'ㅘ우으', k_w_m: 'ㅜ아우으'},
+            {m: 'ိုက်', r: 'uik', i: 'aɪʔ', k: 'ㅏ이으', k_j: 'ㅑ이으', k_j_m: 'ㅣ아이으', k_w: 'ㅘ이으', k_w_m: 'ㅜ아이으'},
+            {m: 'စ်', r: 'ac', i: 'ɪʔ', k: 'ㅣ으', k_j: 'ㅣ으', k_j_m: 'ㅣ으', k_w: 'ㅟ으', k_w_m: 'ㅜ이으'},
+            {m: 'တ်', r: 'at', i: 'aʔ', k: 'ㅏ으', k_j: 'ㅑ으', k_j_m: 'ㅣ아으', k_w: 'ㅘ으', k_w_m: 'ㅜ아으'},
+            {m: 'ပ်', r: 'ap', i: 'aʔ', k: 'ㅏ으', k_j: 'ㅑ으', k_j_m: 'ㅣ아으', k_w: 'ㅘ으', k_w_m: 'ㅜ아으'},
+            {m: 'ွတ်', r: 'wat', i: 'ʊʔ', k: 'ㅜ으', k_j: 'ㅠ으', k_j_m: 'ㅣ우으', k_w: 'ㅜ으', k_w_m: 'ㅜ으'},
+            {m: 'ွပ်', r: 'wap', i: 'ʊʔ', k: 'ㅜ으', k_j: 'ㅠ으', k_j_m: 'ㅣ우으', k_w: 'ㅜ으', k_w_m: 'ㅜ으'},
+            {m: 'ိတ်', r: 'it', i: 'eɪʔ', k: 'ㅔ이으', k_j: 'ㅖ이으', k_j_m: 'ㅣ에이으', k_w: 'ㅞ이으', k_w_m: 'ㅜ에이으'},
+            {m: 'ိပ်', r: 'ip', i: 'eɪʔ', k: 'ㅔ이으', k_j: 'ㅖ이으', k_j_m: 'ㅣ에이으', k_w: 'ㅞ이으', k_w_m: 'ㅜ에이으'},
+            {m: 'ုတ်', r: 'ut', i: 'oʊʔ', k: 'ㅗ으', k_j: 'ㅛ으', k_j_m: 'ㅣ오으', k_w: 'ㅝ으', k_w_m: 'ㅜ오으'},
+            {m: 'ုပ်', r: 'up', i: 'oʊʔ', k: 'ㅗ으', k_j: 'ㅛ으', k_j_m: 'ㅣ오으', k_w: 'ㅝ으', k_w_m: 'ㅜ오으'},
+            {m: 'င့်', r: 'ang.', i: 'ɪ̰ɴ', k: 'ㅣㅇ', k_j: 'ㅣㅇ', k_j_m: 'ㅣㅇ', k_w: 'ㅟㅇ', k_w_m: 'ㅜ잉'},
+            {m: 'င်', r: 'ang', i: 'ɪ̀ɴ', k: 'ㅣㅇ', k_j: 'ㅣㅇ', k_j_m: 'ㅣㅇ', k_w: 'ㅟㅇ', k_w_m: 'ㅜ잉'},
+            {m: 'င်း', r: 'ang:', i: 'ɪ́ɴ', k: 'ㅣㅇ', k_j: 'ㅣㅇ', k_j_m: 'ㅣㅇ', k_w: 'ㅟㅇ', k_w_m: 'ㅜ잉'},
+            {m: 'ဉ့်', r: 'any.', i: 'ɪ̰ɴ', k: 'ㅣㅇ', k_j: 'ㅣㅇ', k_j_m: 'ㅣㅇ', k_w: 'ㅟㅇ', k_w_m: 'ㅜ잉'},
+            {m: 'ဉ်', r: 'any', i: 'ɪ̀ɴ', k: 'ㅣㅇ', k_j: 'ㅣㅇ', k_j_m: 'ㅣㅇ', k_w: 'ㅟㅇ', k_w_m: 'ㅜ잉'},
+            {m: 'ဉ်း', r: 'any:', i: 'ɪ́ɴ', k: 'ㅣㅇ', k_j: 'ㅣㅇ', k_j_m: 'ㅣㅇ', k_w: 'ㅟㅇ', k_w_m: 'ㅜ잉'},
+            {m: 'န့်', r: 'an.', i: 'a̰ɴ', k: 'ㅏㅇ', k_j: 'ㅑㅇ', k_j_m: 'ㅣ앙', k_w: 'ㅘㅇ', k_w_m: 'ㅜ앙'},
+            {m: 'န်', r: 'an', i: 'àɴ', k: 'ㅏㅇ', k_j: 'ㅑㅇ', k_j_m: 'ㅣ앙', k_w: 'ㅘㅇ', k_w_m: 'ㅜ앙'},
+            {m: 'န်း', r: 'an:', i: 'áɴ', k: 'ㅏㅇ', k_j: 'ㅑㅇ', k_j_m: 'ㅣ앙', k_w: 'ㅘㅇ', k_w_m: 'ㅜ앙'},
+            {m: 'ဏ့်', r: 'an.', i: 'a̰ɴ', k: 'ㅏㅇ', k_j: 'ㅑㅇ', k_j_m: 'ㅣ앙', k_w: 'ㅘㅇ', k_w_m: 'ㅜ앙'},
+            {m: 'ဏ်', r: 'an', i: 'àɴ', k: 'ㅏㅇ', k_j: 'ㅑㅇ', k_j_m: 'ㅣ앙', k_w: 'ㅘㅇ', k_w_m: 'ㅜ앙'},
+            {m: 'ဏ်း', r: 'an:', i: 'áɴ', k: 'ㅏㅇ', k_j: 'ㅑㅇ', k_j_m: 'ㅣ앙', k_w: 'ㅘㅇ', k_w_m: 'ㅜ앙'},
+            {m: 'မ့်', r: 'am.', i: 'a̰ɴ', k: 'ㅏㅇ', k_j: 'ㅑㅇ', k_j_m: 'ㅣ앙', k_w: 'ㅘㅇ', k_w_m: 'ㅜ앙'},
+            {m: 'မ်', r: 'am', i: 'àɴ', k: 'ㅏㅇ', k_j: 'ㅑㅇ', k_j_m: 'ㅣ앙', k_w: 'ㅘㅇ', k_w_m: 'ㅜ앙'},
+            {m: 'မ်း', r: 'am:', i: 'áɴ', k: 'ㅏㅇ', k_j: 'ㅑㅇ', k_j_m: 'ㅣ앙', k_w: 'ㅘㅇ', k_w_m: 'ㅜ앙'},
+            {m: 'ံ့', r: 'am.', i: 'a̰ɴ', k: 'ㅏㅇ', k_j: 'ㅑㅇ', k_j_m: 'ㅣ앙', k_w: 'ㅘㅇ', k_w_m: 'ㅜ앙'},
+            {m: 'ံ', r: 'am', i: 'àɴ', k: 'ㅏㅇ', k_j: 'ㅑㅇ', k_j_m: 'ㅣ앙', k_w: 'ㅘㅇ', k_w_m: 'ㅜ앙'},
+            {m: 'ံး', r: 'am:', i: 'áɴ', k: 'ㅏㅇ', k_j: 'ㅑㅇ', k_j_m: 'ㅣ앙', k_w: 'ㅘㅇ', k_w_m: 'ㅜ앙'},
+            {m: 'ိန့်', r: 'in.', i: 'ḛɪɴ', k: 'ㅔ잉', k_j: 'ㅖ잉', k_j_m: 'ㅣ에잉', k_w: 'ㅞ잉', k_w_m: 'ㅜ에잉'},
+            {m: 'ိန်', r: 'in', i: 'èɪɴ', k: 'ㅔ잉', k_j: 'ㅖ잉', k_j_m: 'ㅣ에잉', k_w: 'ㅞ잉', k_w_m: 'ㅜ에잉'},
+            {m: 'ိန်း', r: 'in:', i: 'éɪɴ', k: 'ㅔ잉', k_j: 'ㅖ잉', k_j_m: 'ㅣ에잉', k_w: 'ㅞ잉', k_w_m: 'ㅜ에잉'},
+            {m: 'ိမ့်', r: 'im.', i: 'ḛɪɴ', k: 'ㅔ잉', k_j: 'ㅖ잉', k_j_m: 'ㅣ에잉', k_w: 'ㅞ잉', k_w_m: 'ㅜ에잉'},
+            {m: 'ိမ်', r: 'im', i: 'èɪɴ', k: 'ㅔ잉', k_j: 'ㅖ잉', k_j_m: 'ㅣ에잉', k_w: 'ㅞ잉', k_w_m: 'ㅜ에잉'},
+            {m: 'ိမ်း', r: 'im:', i: 'éɪɴ', k: 'ㅔ잉', k_j: 'ㅖ잉', k_j_m: 'ㅣ에잉', k_w: 'ㅞ잉', k_w_m: 'ㅜ에잉'},
+            {m: 'ိံ့', r: 'im.', i: 'ḛɪɴ', k: 'ㅔ잉', k_j: 'ㅖ잉', k_j_m: 'ㅣ에잉', k_w: 'ㅞ잉', k_w_m: 'ㅜ에잉'},
+            {m: 'ိံ', r: 'im', i: 'èɪɴ', k: 'ㅔ잉', k_j: 'ㅖ잉', k_j_m: 'ㅣ에잉', k_w: 'ㅞ잉', k_w_m: 'ㅜ에잉'},
+            {m: 'ိံး', r: 'im:', i: 'éɪɴ', k: 'ㅔ잉', k_j: 'ㅖ잉', k_j_m: 'ㅣ에잉', k_w: 'ㅞ잉', k_w_m: 'ㅜ에잉'},
+            {m: 'ုန့်', r: 'un.', i: 'o̰ʊɴ', k: 'ㅗㅇ', k_j: 'ㅛㅇ', k_j_m: 'ㅣ옹', k_w: 'ㅝㅇ', k_w_m: 'ㅜ옹'},
+            {m: 'ုန်', r: 'un', i: 'òʊɴ', k: 'ㅗㅇ', k_j: 'ㅛㅇ', k_j_m: 'ㅣ옹', k_w: 'ㅝㅇ', k_w_m: 'ㅜ옹'},
+            {m: 'ုန်း', r: 'un:', i: 'óʊɴ', k: 'ㅗㅇ', k_j: 'ㅛㅇ', k_j_m: 'ㅣ옹', k_w: 'ㅝㅇ', k_w_m: 'ㅜ옹'},
+            {m: 'ုဏ့်', r: 'un.', i: 'o̰ʊɴ', k: 'ㅗㅇ', k_j: 'ㅛㅇ', k_j_m: 'ㅣ옹', k_w: 'ㅝㅇ', k_w_m: 'ㅜ옹'},
+            {m: 'ုဏ်', r: 'un', i: 'òʊɴ', k: 'ㅗㅇ', k_j: 'ㅛㅇ', k_j_m: 'ㅣ옹', k_w: 'ㅝㅇ', k_w_m: 'ㅜ옹'},
+            {m: 'ုဏ်း', r: 'un:', i: 'óʊɴ', k: 'ㅗㅇ', k_j: 'ㅛㅇ', k_j_m: 'ㅣ옹', k_w: 'ㅝㅇ', k_w_m: 'ㅜ옹'},
+            {m: 'ုမ့်', r: 'um.', i: 'o̰ʊɴ', k: 'ㅗㅇ', k_j: 'ㅛㅇ', k_j_m: 'ㅣ옹', k_w: 'ㅝㅇ', k_w_m: 'ㅜ옹'},
+            {m: 'ုမ်', r: 'um', i: 'òʊɴ', k: 'ㅗㅇ', k_j: 'ㅛㅇ', k_j_m: 'ㅣ옹', k_w: 'ㅝㅇ', k_w_m: 'ㅜ옹'},
+            {m: 'ုမ်း', r: 'um:', i: 'óʊɴ', k: 'ㅗㅇ', k_j: 'ㅛㅇ', k_j_m: 'ㅣ옹', k_w: 'ㅝㅇ', k_w_m: 'ㅜ옹'},
+            {m: 'ုံ့', r: 'um.', i: 'o̰ʊɴ', k: 'ㅗㅇ', k_j: 'ㅛㅇ', k_j_m: 'ㅣ옹', k_w: 'ㅝㅇ', k_w_m: 'ㅜ옹'},
+            {m: 'ုံ', r: 'um', i: 'òʊɴ', k: 'ㅗㅇ', k_j: 'ㅛㅇ', k_j_m: 'ㅣ옹', k_w: 'ㅝㅇ', k_w_m: 'ㅜ옹'},
+            {m: 'ုံး', r: 'um:', i: 'óʊɴ', k: 'ㅗㅇ', k_j: 'ㅛㅇ', k_j_m: 'ㅣ옹', k_w: 'ㅝㅇ', k_w_m: 'ㅜ옹'},
+            {m: 'ောင့်', r: 'aung.', i: 'a̰ʊɴ', k: 'ㅏ웅', k_j: 'ㅑ웅', k_j_m: 'ㅣ아웅', k_w: 'ㅘ웅', k_w_m: 'ㅜ아웅'},
+            {m: 'ောင်', r: 'aung', i: 'àʊɴ', k: 'ㅏ웅', k_j: 'ㅑ웅', k_j_m: 'ㅣ아웅', k_w: 'ㅘ웅', k_w_m: 'ㅜ아웅'},
+            {m: 'ောင်း', r: 'aung:', i: 'áʊɴ', k: 'ㅏ웅', k_j: 'ㅑ웅', k_j_m: 'ㅣ아웅', k_w: 'ㅘ웅', k_w_m: 'ㅜ아웅'},
+            {m: 'ိုင့်', r: 'uing.', i: 'a̰ɪɴ', k: 'ㅏ잉', k_j: 'ㅑ잉', k_j_m: 'ㅣ아잉', k_w: 'ㅘ잉', k_w_m: 'ㅜ아잉'},
+            {m: 'ိုင်', r: 'uing', i: 'àɪɴ', k: 'ㅏ잉', k_j: 'ㅑ잉', k_j_m: 'ㅣ아잉', k_w: 'ㅘ잉', k_w_m: 'ㅜ아잉'},
+            {m: 'ိုင်း', r: 'uing:', i: 'áɪɴ', k: 'ㅏ잉', k_j: 'ㅑ잉', k_j_m: 'ㅣ아잉', k_w: 'ㅘ잉', k_w_m: 'ㅜ아잉'},
+            {m: 'ွန့်', r: 'wan.', i: 'ʊ̰ɴ', k: 'ㅜㅇ', k_j: 'ㅠㅇ', k_j_m: 'ㅣ웅', k_w: 'ㅜㅇ', k_w_m: 'ㅜㅇ'},
+            {m: 'ွန်', r: 'wan', i: 'ʊ̀ɴ', k: 'ㅜㅇ', k_j: 'ㅠㅇ', k_j_m: 'ㅣ웅', k_w: 'ㅜㅇ', k_w_m: 'ㅜㅇ'},
+            {m: 'ွန်း', r: 'wan:', i: 'ʊ́ɴ', k: 'ㅜㅇ', k_j: 'ㅠㅇ', k_j_m: 'ㅣ웅', k_w: 'ㅜㅇ', k_w_m: 'ㅜㅇ'},
+            {m: 'ွမ့်', r: 'wam.', i: 'ʊ̰ɴ', k: 'ㅜㅇ', k_j: 'ㅠㅇ', k_j_m: 'ㅣ웅', k_w: 'ㅜㅇ', k_w_m: 'ㅜㅇ'},
+            {m: 'ွမ်', r: 'wam', i: 'ʊ̀ɴ', k: 'ㅜㅇ', k_j: 'ㅠㅇ', k_j_m: 'ㅣ웅', k_w: 'ㅜㅇ', k_w_m: 'ㅜㅇ'},
+            {m: 'ွမ်း', r: 'wam:', i: 'ʊ́ɴ', k: 'ㅜㅇ', k_j: 'ㅠㅇ', k_j_m: 'ㅣ웅', k_w: 'ㅜㅇ', k_w_m: 'ㅜㅇ'},
+            {m: '်', r: '', i: '', k: '', k_j: 'ㅣ', k_j_m: '', k_w: 'ㅜ', k_w_m: ''},
+            {m: '္', r: '', i: '', k: '', k_j: 'ㅣ', k_j_m: '', k_w: 'ㅜ', k_w_m: ''},
+        ];
+
+        // 중요: 빈 문자열 제거하고 긴 패턴 우선 정렬
+        const sortedData = originalData
+            .filter(item => item.m && item.m.length > 0)
+            .sort((a, b) => b.m.length - a.m.length);
+
+        // 자음 셋
+        const consonants = new Set([
+            'က', 'ခ', 'ဂ', 'ဃ', 'င', 'စ', 'ဆ', 'ဇ', 'ဈ', 'ည', 'ဉ', 'ဋ', 'ဌ', 'ဍ', 'ဎ', 'ဏ',
+            'တ', 'ထ', 'ဒ', 'ဓ', 'န', 'ပ', 'ဖ', 'ဗ', 'ဘ', 'မ', 'ယ', 'ရ', 'လ', 'ဝ', 'သ', 'ဟ', 'ဠ', 'အ'
+        ]);
+
+        // 모음 기호 셋
+        const vowelSigns = new Set([
+            '', 'ာ', 'ား', 'ဲ့', 'ယ်', 'ဲ', 'ည့်', 'ည်', 'ည်း', 'ိ', 'ီ', 'ီး', 'ည့်', 'ည်', 'ည်း', 'ု', 'ူ', 'ူး', 'ေ့', 'ေ', 'ေး', 'ော့', 'ော်', 'ော', 'ို့', 'ို', 'ိုး', 'က်', 'ောက်', 'ိုက်', 'စ်', 'တ်', 'ပ်', 'ွတ်', 'ွပ်', 'ိတ်', 'ိပ်', 'ုတ်', 'ုပ်', 'င့်', 'င်', 'င်း', 'ဉ့်', 'ဉ်', 'ဉ်း', 'န့်', 'န်', 'န်း', 'ဏ့်', 'ဏ်', 'ဏ်း', 'မ့်', 'မ်', 'မ်း', 'ံ့', 'ံ', 'ံး', 'ိန့်', 'ိန်', 'ိန်း', 'ိမ့်', 'ိမ်', 'ိမ်း', 'ိံ့', 'ိံ', 'ိံး', 'ုန့်', 'ုန်', 'ုန်း', 'ုဏ့်', 'ုဏ်', 'ုဏ်း', 'ုမ့်', 'ုမ်', 'ုမ်း', 'ုံ့', 'ုံ', 'ုံး', 'ောင့်', 'ောင်', 'ောင်း', 'ိုင့်', 'ိုင်', 'ိုင်း', 'ွန့်', 'ွန်', 'ွန်း', 'ွမ့်', 'ွမ်', 'ွမ်း', '်', '္',
+        ]);
+
+        const inputEl = document.getElementById('myanmarInput');
+        const romanEl = document.getElementById('romanOutput');
+        const ipaEl = document.getElementById('ipaOutput');
+        const koreanEl = document.getElementById('koreanOutput');
+
+        // 접근음(Glide) 셋
+        const glides = new Set(['ျ', 'ြ', 'ွ', 'ှ']);
+
+        // 한글 완성형 변환 함수
+        function combineHangul(initial, medial, final = '') {
+            const cho = {
+                'ㄱ': 0, 'ㄲ': 1, 'ㄴ': 2, 'ㄷ': 3, 'ㄸ': 4, 'ㄹ': 5, 'ㅁ': 6, 'ㅂ': 7, 'ㅃ': 8, 'ㅅ': 9, 'ㅆ': 10, 'ㅇ': 11, 'ㅈ': 12, 'ㅉ': 13, 'ㅊ': 14, 'ㅋ': 15, 'ㅌ': 16, 'ㅍ': 17, 'ㅎ': 18
+            };
+            const jung = {
+                'ㅏ': 0, 'ㅐ': 1, 'ㅑ': 2, 'ㅒ': 3, 'ㅓ': 4, 'ㅔ': 5, 'ㅕ': 6, 'ㅖ': 7, 'ㅗ': 8, 'ㅘ': 9, 'ㅙ': 10, 'ㅚ': 11, 'ㅛ': 12, 'ㅜ': 13, 'ㅝ': 14, 'ㅞ': 15, 'ㅟ': 16, 'ㅠ': 17, 'ㅡ': 18, 'ㅢ': 19, 'ㅣ': 20
+            };
+            const jong = {
+                '': 0, 'ㄱ': 1, 'ㄲ': 2, 'ㄳ': 3, 'ㄴ': 4, 'ㄵ': 5, 'ㄶ': 6, 'ㄷ': 7, 'ㄹ': 8, 'ㄺ': 9, 'ㄻ': 10, 'ㄼ': 11, 'ㄽ': 12, 'ㄾ': 13, 'ㄿ': 14, 'ㅀ': 15, 'ㅁ': 16, 'ㅂ': 17, 'ㅄ': 18, 'ㅅ': 19, 'ㅆ': 20, 'ㅇ': 21, 'ㅈ': 22, 'ㅊ': 23, 'ㅋ': 24, 'ㅌ': 25, 'ㅍ': 26, 'ㅎ': 27
+            };
+            
+            const choCode = cho[initial] ?? 11;
+            const jungCode = jung[medial] ?? 0;
+            const jongCode = jong[final] ?? 0;
+            
+            return String.fromCharCode(0xAC00 + choCode * 588 + jungCode * 28 + jongCode);
+        }
+
+        function processKoreanString(str) {
+            // 괄호 안의 자체 포함 * 처리
+            str = str.replace(/ㅅ²/g, 'ㅅ');
+            str = str.replace(/\(([ㄴㅅ])\*([ㅏㅐㅓㅔㅗㅜㅡㅣ])/g, (match, cons, vowel) => {
+                const found = originalData.find(item => item.k === cons + '*' && item.k_j);
+                if (found && found.k_j) return '(' + found.k_j;
+                const found2 = originalData.find(item => item.k === vowel && item.k_j);
+                return '(' + (found2 ? found2.k_j : match);
+            });
+            str = str.replace(/\(([^ㅇ])\*\*([ㅏㅐㅓㅔㅗㅜㅡㅣ])/g, (match, cons, vowel) => {
+                const found = originalData.find(item => item.k === cons + '**' && item.k_w);
+                if (found && found.k_w) return '(' + found.k_w;
+                const found2 = originalData.find(item => item.k === vowel && item.k_w);
+                return '(' + (found2 ? found2.k_w : match);
+            });
+            str = str.replace(/\(ㅇ\*([ㅏㅐㅓㅔㅗㅜㅡㅣ])/g, (match, vowel) => {
+                const found = originalData.find(item => item.k === vowel && item.k_j);
+                return '(' + (found ? found.k_j : match);
+            });
+            str = str.replace(/\(ㅇ\*\*([ㅏㅐㅓㅔㅗㅜㅡㅣ])/g, (match, vowel) => {
+                const found = originalData.find(item => item.k === vowel && item.k_w);
+                return '(' + (found ? found.k_w : match);
+            });
+            str = str.replace(/([ㄴㅅ])\*([ㅏㅐㅓㅔㅗㅜㅡㅣ])/g, (match, cons, vowel) => {
+                const found = originalData.find(item => item.k === cons + '*' && item.k_j);
+                if (found && found.k_j) return found.k_j;
+                const found2 = originalData.find(item => item.k === vowel && item.k_j);
+                return cons + (found2 ? found2.k_j : match);
+            });
+// ⭐⭐⭐ 중요: ㅇ*/ㅇ** 패턴 처리 순서 변경 및 받침 보존 로직 추가
+
+// [1] 먼저: 받침 + ㅇ*패턴 처리 (받침 보존)
+str = str.replace(/([가-힣])(ㅇ\*([ㅏㅐㅓㅔㅗㅜㅡㅣ]))/g, (match, syllable, _, vowel) => {
+    const charCode = syllable.charCodeAt(0) - 0xAC00;
+    const choIndex = Math.floor(charCode / 588);
+    const jungIndex = Math.floor((charCode % 588) / 28);
+    const jongIndex = charCode % 28;
+    
+    const choMap = ['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+    const jongMap = ['','ㄱ','ㄲ','ㄳ','ㄴ','ㄵ','ㄶ','ㄷ','ㄹ','ㄺ','ㄻ','ㄼ','ㄽ','ㄾ','ㄿ','ㅀ','ㅁ','ㅂ','ㅄ','ㅅ','ㅆ','ㅇ','ㅈ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+    
+    const palatalMap = {'ㅏ':'ㅑ','ㅐ':'ㅒ','ㅓ':'ㅕ','ㅔ':'ㅖ','ㅗ':'ㅛ','ㅜ':'ㅠ','ㅡ':'ㅕ','ㅣ':'ㅣ'};
+    const newJung = palatalMap[vowel] || vowel;
+    
+    const initial = choMap[choIndex];
+    const finalJong = jongMap[jongIndex];
+    
+    if (jongIndex > 0) {
+        // 받침 유지하며 중성만 변경
+        return combineHangul(initial, newJung, finalJong);
+    }
+    // 받침 없는 경우는 아래에서 처리
+    return match;
+});
+
+// [2] 받침 + ㅇ**패턴 처리
+str = str.replace(/([가-힣])(ㅇ\*\*([ㅏㅐㅓㅔㅗㅜㅡㅣ]))/g, (match, syllable, _, vowel) => {
+    const charCode = syllable.charCodeAt(0) - 0xAC00;
+    const choIndex = Math.floor(charCode / 588);
+    const jungIndex = Math.floor((charCode % 588) / 28);
+    const jongIndex = charCode % 28;
+    
+    const choMap = ['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+    const jongMap = ['','ㄱ','ㄲ','ㄳ','ㄴ','ㄵ','ㄶ','ㄷ','ㄹ','ㄺ','ㄻ','ㄼ','ㄽ','ㄾ','ㄿ','ㅀ','ㅁ','ㅂ','ㅄ','ㅅ','ㅆ','ㅇ','ㅈ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+    
+    const labialMap = {'ㅏ':'ㅘ','ㅐ':'ㅙ','ㅓ':'ㅝ','ㅔ':'ㅞ','ㅗ':'ㅝ','ㅜ':'ㅜ','ㅡ':'ㅝ','ㅣ':'ㅟ'};
+    const newJung = labialMap[vowel] || vowel;
+    
+    const initial = choMap[choIndex];
+    const finalJong = jongMap[jongIndex];
+    
+    if (jongIndex > 0) {
+        return combineHangul(initial, newJung, finalJong);
+    }
+    return match;
+});
+
+// [3] 그 다음: 초성 ㅇ*패턴 처리 (받침 없는 경우)
+str = str.replace(/ㅇ\*([ㅏㅐㅓㅔㅗㅜㅡㅣ])/g, (match, vowel) => {
+    const palatalMap = {'ㅏ':'ㅑ','ㅐ':'ㅒ','ㅓ':'ㅕ','ㅔ':'ㅖ','ㅗ':'ㅛ','ㅜ':'ㅠ','ㅡ':'ㅕ','ㅣ':'ㅣ'};
+    return combineHangul('ㅇ', palatalMap[vowel] || vowel, '');
+});
+
+// [4] 초성 ㅇ**패턴 처리
+str = str.replace(/ㅇ\*\*([ㅏㅐㅓㅔㅗㅜㅡㅣ])/g, (match, vowel) => {
+    const labialMap = {'ㅏ':'ㅘ','ㅐ':'ㅙ','ㅓ':'ㅝ','ㅔ':'ㅞ','ㅗ':'ㅝ','ㅜ':'ㅜ','ㅡ':'ㅝ','ㅣ':'ㅟ'};
+    return combineHangul('ㅇ', labialMap[vowel] || vowel, '');
+});
+            str = str.replace(/\(ㅇ\*ㅡ/g, 'ㅕ');
+            str = str.replace(/\(ㅇ\*\*ㅡ/g, 'ㅝ');
+            str = str.replace(/ㅇ\*([ㅏㅐㅓㅔㅗㅜㅡㅣ])/g, (match, vowel) => {
+                const found = originalData.find(item => item.k === vowel && item.k_j);
+                return (found ? found.k_j : match);
+            });
+            str = str.replace(/ㅇ\*\*([ㅏㅐㅓㅔㅗㅜㅡㅣ])/g, (match, vowel) => {
+                const found = originalData.find(item => item.k === vowel && item.k_w);
+                return (found ? found.k_w : match);
+            });
+            str = str.replace(/([ㄱ-ㅎㅇ])\*([ㅏㅐㅓㅔㅗㅜㅡㅣ])/g, (match, cons, vowel) => {
+                const found = originalData.find(item => item.k === vowel && item.k_j_m);
+                if (found && found.k_j_m) return cons + found.k_j_m;
+                const found2 = originalData.find(item => item.k === vowel && item.k_j);
+                return cons + (found2 ? found2.k_j : match);
+            });
+            str = str.replace(/([ㄱ-ㅎㅇ])\*\*([ㅏㅐㅓㅔㅗㅜㅡㅣ])/g, (match, cons, vowel) => {
+                const found = originalData.find(item => item.k === vowel && item.k_w_m);
+                if (found && found.k_w_m) return cons + found.k_w_m;
+                const found2 = originalData.find(item => item.k === vowel && item.k_w);
+                return cons + (found2 ? found2.k_w : match);
+            });
+            str = str.replace(/\*([ㅏㅐㅓㅔㅗㅜㅡㅣ])/g, (match, vowel) => {
+                const found = originalData.find(item => item.k === vowel && item.k_j);
+                return found ? found.k_j : match;
+            });
+            str = str.replace(/\*\*([ㅏㅐㅓㅔㅗㅜㅡㅣ])/g, (match, vowel) => {
+                const found = originalData.find(item => item.k === vowel && item.k_w);
+                return found ? found.k_w : match;
+            });
+            str = str.replace(/\(([ㄱ-ㅎㄲ-ㅎㄸ-ㅎㅃ-ㅎㅉ-ㅎ])\*([ㅏㅐㅓㅔㅗㅜㅡㅣ])/g, (match, cons, vowel) => {
+                const found = originalData.find(item => item.k === vowel && item.k_j_m);
+                if (found && found.k_j_m) return '(' + cons + found.k_j_m;
+                const found2 = originalData.find(item => item.k === vowel && item.k_j);
+                return '(' + cons + (found2 ? found2.k_j : match);
+            });
+            str = str.replace(/\(([ㄱ-ㅎㅇ])([ㅏㅐㅓㅔㅗㅜㅡㅣ])/g, (match, cons, vowel) => {
+                if (cons === 'ㅅ') return '(' + cons + vowel;
+                const found = originalData.find(item => item.k === cons);
+                if (found && found.k_v && found.k_v !== cons) return '(' + found.k_v + vowel;
+                return '(' + cons + vowel;
+            });
+            str = str.replace(/\(([ㄱ-ㅎㅇ])\*\*([ㅏㅐㅓㅔㅗㅜㅡㅣ])/g, (match, cons, vowel) => {
+                const found = originalData.find(item => item.k === vowel && item.k_w_m);
+                if (found && found.k_w_m) return '(' + cons + found.k_w_m;
+                const found2 = originalData.find(item => item.k === vowel && item.k_w);
+                return '(' + cons + (found2 ? found2.k_w : match);
+            });
+            str = str.replace(/\(\*([ㅏㅐㅓㅔㅗㅜㅡㅣ])/g, (match, vowel) => {
+                const found = originalData.find(item => item.k === vowel && item.k_j);
+                return '(' + (found ? found.k_j : match);
+            });
+            str = str.replace(/\(\*\*([ㅏㅐㅓㅔㅗㅜㅡㅣ])/g, (match, vowel) => {
+                const found = originalData.find(item => item.k === vowel && item.k_w);
+                return '(' + (found ? found.k_w : match);
+            });
+            str = str.replace(/\*\*ㅡ/g, (match) => {
+                const found = originalData.find(item => item.k === 'ㅡ' && item.k_w);
+                return found ? found.k_w : 'ㅝ';
+            });
+            str = str.replace(/\*ㅡ/g, (match) => {
+                const found = originalData.find(item => item.k === 'ㅡ' && item.k_j);
+                return found ? found.k_j : 'ㅕ';
+            });
+            str = str.replace(/\(\*\*ㅡ/g, '(ㅝ');
+            str = str.replace(/\(\*ㅡ/g, '(ㅕ');
+            str = str.replace(/\*\*ㅡ/g, 'ㅝ');
+            str = str.replace(/\*ㅡ/g, 'ㅕ');
+            str = str.replace(/\*\*([ㅏㅓㅗㅜㅡㅣㅐㅔ])/g, (match, vowel) => {
+                const map = {'ㅏ':'ㅘ','ㅓ':'ㅝ','ㅗ':'ㅝ','ㅜ':'ㅜ','ㅡ':'ㅝ','ㅣ':'ㅟ','ㅐ':'ㅙ','ㅔ':'ㅞ'};
+                return map[vowel] || vowel;
+            });
+            str = str.replace(/\*([ㅏㅓㅗㅜㅡㅣㅐㅔ])/g, (match, vowel) => {
+                const map = {'ㅏ':'ㅑ','ㅓ':'ㅕ','ㅗ':'ㅛ','ㅜ':'ㅠ','ㅡ':'ㅕ','ㅣ':'ㅣ','ㅐ':'ㅒ','ㅔ':'ㅖ'};
+                return map[vowel] || vowel;
+            });
+            str = str.replace(/([ㄱ-ㅎ])\*([ㄱ-ㅎㅇ])([ㅏㅐㅓㅔㅗㅜㅡㅣ])([ㄱ-ㅎㅇ]?)/g, (match, cons, final, vowel, final2) => {
+                const palatalMap = {'ㅏ':'ㅑ','ㅓ':'ㅕ','ㅗ':'ㅛ','ㅜ':'ㅠ','ㅡ':'ㅣ으','ㅣ':'ㅣ','ㅐ':'ㅒ','ㅔ':'ㅖ'};
+                let medial = palatalMap[vowel] || vowel;
+                if (final2) return combineHangul(cons, medial, final) + combineHangul('ㅇ', vowel, final2);
+                return combineHangul(cons, medial, final);
+            });
+            str = str.replace(/ㅇ\*\*([ㄱ-ㅎㅇ])([ㅏㅐㅓㅔㅗㅜㅡㅣ])([ㄱ-ㅎㅇ]?)/g, (match, final, vowel, final2) => {
+                const labialMap = {'ㅏ':'ㅘ','ㅓ':'ㅝ','ㅗ':'ㅝ','ㅜ':'ㅜ','ㅡ':'ㅝ','ㅣ':'ㅟ','ㅐ':'ㅙ','ㅔ':'ㅞ'};
+                let medial = labialMap[vowel] || vowel;
+                if (final2) return combineHangul('ㅇ', medial, final) + combineHangul('ㅇ', vowel, final2);
+                return combineHangul('ㅇ', medial, final);
+            });
+            str = str.replace(/([ㄱ-ㅎ])\*([ㅏㅐㅓㅔㅗㅜㅡㅣ])/g, (match, cons, vowel) => {
+                const palatalMap = {'ㅏ':'ㅑ','ㅓ':'ㅕ','ㅗ':'ㅛ','ㅜ':'ㅠ','ㅡ':'ㅕ','ㅣ':'ㅣ','ㅐ':'ㅒ','ㅔ':'ㅖ'};
+                return combineHangul(cons, palatalMap[vowel] || vowel, '');
+            });
+            str = str.replace(/ㅇ\*\*([우이에아])/g, '$1');
+            str = str.replace(/ㅇ(\*+)([ㅏㅐㅓㅔㅗㅜㅡㅣ])/g, (match, stars, vowel) => {
+                const starCount = (match.match(/\*/g) || []).length;
+                if (starCount === 1) {
+                    const map = {'ㅏ':'ㅑ','ㅓ':'ㅕ','ㅗ':'ㅛ','ㅜ':'ㅠ','ㅡ':'ㅕ','ㅣ':'ㅣ','ㅐ':'ㅒ','ㅔ':'ㅖ'};
+                    return combineHangul('ㅇ', map[vowel] || vowel, '');
+                } else if (starCount === 2) {
+                    const map = {'ㅏ':'ㅘ','ㅓ':'ㅝ','ㅗ':'ㅝ','ㅜ':'ㅜ','ㅡ':'ㅝ','ㅣ':'ㅟ','ㅐ':'ㅙ','ㅔ':'ㅞ'};
+                    return combineHangul('ㅇ', map[vowel] || vowel, '');
+                }
+                return match;
+            });
+            str = str.replace(/([ㄱ-ㅎ])(\*+)([ㅏㅐㅓㅔㅗㅜㅡㅣ])([ㄱ-ㅎㅇ]?)/g, (match, cons, stars, vowel, final) => {
+                const starCount = stars.length;
+                if (starCount === 1) {
+                    const map = {'ㅏ':'ㅑ','ㅓ':'ㅕ','ㅗ':'ㅛ','ㅜ':'ㅠ','ㅡ':'ㅕ','ㅣ':'ㅣ','ㅐ':'ㅒ','ㅔ':'ㅖ'};
+                    return combineHangul(cons, map[vowel] || vowel, '');
+                } else if (starCount === 2) {
+                    const map = {'ㅏ':'ㅘ','ㅓ':'ㅝ','ㅗ':'ㅝ','ㅜ':'ㅜ','ㅡ':'ㅝ','ㅣ':'ㅟ','ㅐ':'ㅙ','ㅔ':'ㅞ'};
+                    return combineHangul(cons, map[vowel] || vowel, '');
+                }
+                return match;
+            });
+            str = str.replace(/([가-힣])(ㅇ\*([ㅏㅐㅓㅔㅗㅜㅡㅣ]))/g, (match, syllable, _, vowel) => {
+                const charCode = syllable.charCodeAt(0) - 0xAC00;
+                const choIndex = Math.floor(charCode / 588);
+                const jungIndex = Math.floor((charCode % 588) / 28);
+                const jongIndex = charCode % 28;
+                const choMap = ['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+                const jongMap = ['','ㄱ','ㄲ','ㄳ','ㄴ','ㄵ','ㄶ','ㄷ','ㄹ','ㄺ','ㄻ','ㄼ','ㄽ','ㄾ','ㄿ','ㅀ','ㅁ','ㅂ','ㅄ','ㅅ','ㅆ','ㅇ','ㅈ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+                const palatalMap = {'ㅏ':'ㅑ','ㅓ':'ㅕ','ㅗ':'ㅛ','ㅜ':'ㅠ','ㅡ':'ㅕ','ㅣ':'ㅣ','ㅐ':'ㅒ','ㅔ':'ㅖ'};
+                const newJung = palatalMap[vowel] || vowel;
+                const initial = choMap[choIndex];
+                const finalJong = jongMap[jongIndex];
+                if (jongIndex > 0) return combineHangul(initial, newJung, finalJong);
+                return combineHangul('ㅇ', newJung, '');
+            });
+            str = str.replace(/([가-힣])(ㅇ\*\*([ㅏㅐㅓㅔㅗㅜㅡㅣ]))/g, (match, syllable, _, vowel) => {
+                const charCode = syllable.charCodeAt(0) - 0xAC00;
+                const choIndex = Math.floor(charCode / 588);
+                const jungIndex = Math.floor((charCode % 588) / 28);
+                const jongIndex = charCode % 28;
+                const choMap = ['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+                const jongMap = ['','ㄱ','ㄲ','ㄳ','ㄴ','ㄵ','ㄶ','ㄷ','ㄹ','ㄺ','ㄻ','ㄼ','ㄽ','ㄾ','ㄿ','ㅀ','ㅁ','ㅂ','ㅄ','ㅅ','ㅆ','ㅇ','ㅈ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+                const labialMap = {'ㅏ':'ㅘ','ㅓ':'ㅝ','ㅗ':'ㅝ','ㅜ':'ㅜ','ㅡ':'ㅝ','ㅣ':'ㅟ','ㅐ':'ㅙ','ㅔ':'ㅞ'};
+                const newJung = labialMap[vowel] || vowel;
+                const initial = choMap[choIndex];
+                const finalJong = jongMap[jongIndex];
+                if (jongIndex > 0) return combineHangul(initial, newJung, finalJong);
+                return combineHangul('ㅇ', newJung, '');
+            });
+            str = str.replace(/^ㅇ\*([ㅏㅐㅓㅔㅗㅜㅡㅣ])/g, (match, vowel) => {
+                const palatalMap = {'ㅏ':'ㅑ','ㅓ':'ㅕ','ㅗ':'ㅛ','ㅜ':'ㅠ','ㅡ':'ㅕ','ㅣ':'ㅣ','ㅐ':'ㅒ','ㅔ':'ㅖ'};
+                return combineHangul('ㅇ', palatalMap[vowel] || vowel, '');
+            });
+            str = str.replace(/^ㅇ\*\*([ㅏㅐㅓㅔㅗㅜㅡㅣ])/g, (match, vowel) => {
+                const labialMap = {'ㅏ':'ㅘ','ㅓ':'ㅝ','ㅗ':'ㅝ','ㅜ':'ㅜ','ㅡ':'ㅝ','ㅣ':'ㅟ','ㅐ':'ㅙ','ㅔ':'ㅞ'};
+                return combineHangul('ㅇ', labialMap[vowel] || vowel, '');
+            });
+            
+            const choList = ['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+            const vowelList = ['ㅏ','ㅐ','ㅑ','ㅒ','ㅓ','ㅔ','ㅕ','ㅖ','ㅗ','ㅘ','ㅙ','ㅚ','ㅛ','ㅜ','ㅝ','ㅞ','ㅟ','ㅠ','ㅡ','ㅢ','ㅣ'];
+            const jongList = ['ㄱ','ㄲ','ㄳ','ㄴ','ㄵ','ㄶ','ㄷ','ㄹ','ㄺ','ㄻ','ㄼ','ㄽ','ㄾ','ㄿ','ㅀ','ㅁ','ㅂ','ㅄ','ㅅ','ㅆ','ㅇ','ㅈ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+            
+            function transformMedial(medial, starCount) {
+                if (starCount === 1) {
+                    const map = {'ㅏ':'ㅑ','ㅓ':'ㅕ','ㅗ':'ㅛ','ㅜ':'ㅠ','ㅡ':'ㅕ','ㅣ':'ㅣ','ㅐ':'ㅒ','ㅔ':'ㅖ'};
+                    return map[medial] || medial;
+                } else if (starCount === 2) {
+                    const map = {'ㅏ':'ㅘ','ㅓ':'ㅝ','ㅗ':'ㅝ','ㅜ':'ㅜ','ㅡ':'ㅝ','ㅣ':'ㅟ','ㅐ':'ㅙ','ㅔ':'ㅞ'};
+                    return map[medial] || medial;
+                }
+                return medial;
+            }
+            
+            let result = '';
+            let i = 0;
+            while (i < str.length) {
+                const ch = str[i];
+                if (choList.includes(ch)) {
+                    let initial = ch;
+                    let starCount = 0;
+                    let pos = i + 1;
+                    while (pos < str.length && str[pos] === '*') { starCount++; pos++; }
+                    const hasStar = starCount > 0;
+                    const isGlideVowel = (initial === 'ㅇ' && hasStar);
+                    if (pos < str.length && vowelList.includes(str[pos])) {
+                        let medial = transformMedial(str[pos], starCount);
+                        let nextPos = pos + 1;
+                        const nextIsConsonant = nextPos < str.length && jongList.includes(str[nextPos]);
+                        const nextNextIsVowel = nextPos + 1 < str.length && vowelList.includes(str[nextPos + 1]);
+                        if (!isGlideVowel && nextIsConsonant && nextNextIsVowel) {
+                            result += combineHangul(initial, medial, '');
+                            let nextInitial = str[nextPos];
+                            let nextStarCount = 0;
+                            let nextPos2 = nextPos + 1;
+                            while (nextPos2 < str.length && str[nextPos2] === '*') { nextStarCount++; nextPos2++; }
+                            let nextMedial = transformMedial(str[nextPos2], nextStarCount);
+                            result += combineHangul(nextInitial, nextMedial, '');
+                            i = nextPos2 + 1;
+                        } else if (!isGlideVowel && nextIsConsonant) {
+                            result += combineHangul(initial, medial, str[nextPos]);
+                            i = nextPos + 1;
+                        } else {
+                            result += combineHangul(initial, medial, '');
+                            i = nextPos;
+                        }
+                    } else {
+                        result += initial;
+                        i = pos;
+                    }
+                } else if (vowelList.includes(ch)) {
+                    if (i + 1 < str.length && str[i + 1] === '*') { result += ch; i++; }
+                    else {
+                        let starCount = 0;
+                        let pos = i + 1;
+                        while (pos < str.length && str[pos] === '*') { starCount++; pos++; }
+                        let medial = transformMedial(ch, starCount);
+                        result += combineHangul('ㅇ', medial, '');
+                        i = pos;
+                    }
+                } else if (ch === '이' || ch === '우') { result += ch; i++; }
+                else { result += ch; i++; }
+            }
+            
+            let tempResult = result;
+            let changed = true;
+            let maxIterations = 10;
+            while (changed && maxIterations-- > 0) {
+                changed = false;
+                let newResult = '';
+                let idx2 = 0;
+                while (idx2 < tempResult.length) {
+                    const ch = tempResult[idx2];
+                    const isHangulSyllable = /[가-힣]/.test(ch);
+                    if (isHangulSyllable) {
+                        const nextChar = tempResult[idx2 + 1];
+                        const nextNextChar = tempResult[idx2 + 2];
+                        const nextNextNextChar = tempResult[idx2 + 3];
+                        const isNextConsonant = nextChar && choList.includes(nextChar);
+                        const isNextNextVowel = nextNextChar && vowelList.includes(nextNextChar);
+                        const isNextNextConsonant = nextNextChar && choList.includes(nextNextChar);
+                        const isNextNextNextVowel = nextNextNextChar && vowelList.includes(nextNextNextChar);
+                        if (isNextConsonant && !isNextNextVowel) {
+                            const charCode = ch.charCodeAt(0) - 0xAC00;
+                            const choIndex = Math.floor(charCode / 588);
+                            const jungIndex = Math.floor((charCode % 588) / 28);
+                            const jongIndex = charCode % 28;
+                            const choMap = ['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+                            const jungMap = ['ㅏ','ㅐ','ㅑ','ㅒ','ㅓ','ㅔ','ㅕ','ㅖ','ㅗ','ㅘ','ㅙ','ㅚ','ㅛ','ㅜ','ㅝ','ㅞ','ㅟ','ㅠ','ㅡ','ㅢ','ㅣ'];
+                            const jongMap = ['','ㄱ','ㄲ','ㄳ','ㄴ','ㄵ','ㄶ','ㄷ','ㄹ','ㄺ','ㄻ','ㄼ','ㄽ','ㄾ','ㄿ','ㅀ','ㅁ','ㅂ','ㅄ','ㅅ','ㅆ','ㅇ','ㅈ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+                            const initial = choMap[choIndex];
+                            const medial = jungMap[jungIndex];
+                            const currentJong = jongMap[jongIndex];
+                            let newJong = nextChar;
+                            if (currentJong && currentJong !== '') {
+                                const complexJong = { 'ㄱㄹ': 'ㄺ', 'ㄱㅅ': 'ㄳ', 'ㄴㅈ': 'ㄵ', 'ㄴㅎ': 'ㄶ', 'ㄹㄱ': 'ㄺ', 'ㄹㅁ': 'ㄻ', 'ㄹㅂ': 'ㄼ', 'ㄹㅅ': 'ㄽ', 'ㄹㅌ': 'ㄾ', 'ㄹㅍ': 'ㄿ', 'ㄹㅎ': 'ㅀ', 'ㅂㅅ': 'ㅄ' };
+                                const combined = currentJong + nextChar;
+                                newJong = complexJong[combined] || combined;
+                            }
+                            const newSyllable = combineHangul(initial, medial, newJong);
+                            newResult += newSyllable;
+                            if (isNextNextConsonant && !isNextNextNextVowel) idx2 += 2;
+                            else idx2 += 2;
+                            changed = true;
+                            continue;
+                        }
+                    }
+                    newResult += ch;
+                    idx2++;
+                }
+                tempResult = newResult;
+            }
+            return tempResult;
+        }
+
+        function getMedial(rawMedial, starCount) {
+            const palatalMap = {'ㅏ':'ㅑ','ㅓ':'ㅕ','ㅗ':'ㅛ','ㅜ':'ㅠ','ㅡ':'ㅕ','ㅣ':'ㅣ','ㅐ':'ㅒ','ㅔ':'ㅖ'};
+            const labialMap = {'ㅏ':'ㅘ','ㅓ':'ㅝ','ㅗ':'ㅝ','ㅜ':'ㅜ','ㅡ':'ㅝ','ㅣ':'ㅟ','ㅐ':'ㅙ','ㅔ':'ㅞ'};
+            if (starCount === 1) return palatalMap[rawMedial] || rawMedial;
+            else if (starCount === 2) return labialMap[rawMedial] || rawMedial;
+            return rawMedial;
+        }
+
+function convert() {
+    let input = inputEl.value;
+    let romanResult = "";
+    let ipaResult = "";
+    let koreanResult = "";
+    let idx = 0;
+    
+    const matches = [];
+    while (idx < input.length) {
+        let found = false;
+        for (const item of sortedData) {
+            if (input.startsWith(item.m, idx)) {
+                matches.push({ m: item.m, r: item.r, i: item.i, i_v: item.i_v, k: item.k });
+                idx += item.m.length;
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            matches.push({ m: input[idx], r: input[idx], i: input[idx], i_v: input[idx], k: input[idx] });
+            idx++;
+        }
+    }
+    
+    romanResult = "";
+    ipaResult = "";
+    koreanResult = "";
+    
+    let pos = 0;
+    while (pos < matches.length) {
+        const current = matches[pos];
+        const next = matches[pos + 1];
+        
+        let romanAdd = current.r;
+        let ipaAdd = current.i;
+        let koreanAdd = current.k || '';
+        
+        // 특수 모음 처리 (ည်, ေ etc.)
+        const specialVowels = {
+            'ည့်': 'ㅣ', 'ည်': 'ㅣ', 'ည်း': 'ㅣ',
+            'ေ့': 'ㅣ', 'ေ': 'ㅣ', 'ေး': 'ㅣ'
+        };
+        
+        if (specialVowels[current.m]) {
+            const prev = matches[pos - 1];
+            const isAfterPalatal = prev && (prev.m === 'ယ' || prev.m === 'ရ' || prev.m === 'ျ' || prev.m === 'ြ');
+            if (isAfterPalatal) {
+                koreanAdd = specialVowels[current.m];
+                // IPA도 함께 변경 (여기서 직접 처리)
+                ipaAdd = ipaAdd.replace(/[ɛ̰ɛ̀ɛ́ḛèé]/, (m) => {
+                    const map = {'ɛ̰':'ɪ̰', 'ɛ̀':'ɪ̀', 'ɛ́':'ɪ́', 'ḛ':'ɪ̰', 'è':'ɪ̀', 'é':'ɪ́'};
+                    return map[m] || m;
+                });
+            } else {
+                koreanAdd = current.k || specialVowels[current.m];
+            }
+        }
+        
+        let skipNext = false;
+        
+        const isConsonant = consonants.has(current.m);
+        const hasVirama = current.m === '္';
+        const isAsat = current.m === '်';
+        const nextIsVowelSign = next && vowelSigns.has(next.m);
+        const nextIsGlide = next && glides.has(next.m);
+        const nextIsConsonant = next && consonants.has(next.m);
+        
+        if (isAsat) {
+            const prev = matches[pos - 1];
+            if (prev) {
+                if (prev.m === 'ယ' || prev.m === 'ရ') koreanAdd = '이';
+                else if (prev.m === 'ဝ') koreanAdd = '우';
+                else koreanAdd = '';
+            }
+            romanAdd = '';
+            ipaAdd = '';
+        } else if (hasVirama) {
+            romanAdd = '';
+            ipaAdd = '';
+            koreanAdd = '';
+        } else if (glides.has(current.m)) {
+            if (current.m === 'ျ') { koreanAdd = '*'; romanAdd = 'y'; ipaAdd = 'j'; }
+            else if (current.m === 'ြ') { koreanAdd = '*'; romanAdd = 'r'; ipaAdd = 'j'; }
+            else if (current.m === 'ွ') { koreanAdd = '**'; romanAdd = 'w'; ipaAdd = 'w'; }
+            else if (current.m === 'ှ') { koreanAdd = ''; romanAdd = 'h'; ipaAdd = 'ʰ'; }
+        } else if (isConsonant && !hasVirama && !isAsat) {
+            const hasVowelOrGlide = nextIsVowelSign || nextIsGlide;
+            const hasBuiltInGlide = /[ျြှ]/.test(current.m);
+            if (!hasVowelOrGlide && !hasBuiltInGlide) {
+                const isDeadSyllable = current.m === 'က' || current.m === 'စ' || current.m === 'တ' || current.m === 'ပ' || /[ောကိုက်စ်တ်ပ်ရွတ်ွပ်ိတ်ိပ်ူတ်ူပ်]/.test(current.m);
+                const useWeakFormOutside = !isDeadSyllable;
+                const baseConsonant = useWeakFormOutside ? (current.k_v || current.k) : (current.k || '');
+                let parenConsonant = current.k_v || current.k;
+                if (parenConsonant === 'ㅅ' && current.m === 'သ') parenConsonant = 'ㅅ²';
+                koreanAdd = `${baseConsonant}ㅏ(${parenConsonant}ㅡ)`;
+                const parenIPA = current.i_v || current.i;
+                let nextConsonant = null;
+                let nextHasVowelAfter = false;
+                let hasViramaOrAsatAfter = false;
+                if (nextIsConsonant) {
+                    nextConsonant = next;
+                    let nextIndex = pos + 2;
+                    let foundVowel = false;
+                    let foundViramaOrAsat = false;
+                    while (nextIndex < matches.length) {
+                        const checkChar = matches[nextIndex];
+                        if (checkChar.m === '္' || checkChar.m === '်') { foundViramaOrAsat = true; break; }
+                        if (vowelSigns.has(checkChar.m) || glides.has(checkChar.m)) { foundVowel = true; break; }
+                        if (consonants.has(checkChar.m)) { nextIndex++; continue; }
+                        break;
+                    }
+                    nextHasVowelAfter = foundVowel;
+                    hasViramaOrAsatAfter = foundViramaOrAsat;
+                }
+                if (nextIsConsonant && (!nextHasVowelAfter || hasViramaOrAsatAfter)) {
+                    const finalConsonant = nextConsonant.k || '';
+                    const finalRoman = nextConsonant.r || '';
+                    const finalIPA = nextConsonant.i || '';
+                    romanAdd = `${current.r}a${finalRoman}.(${current.i_v || current.r}a${finalRoman}.)`;
+                    ipaAdd = `${current.i}a̰${finalIPA}(${parenIPA}ə${finalIPA})`;
+                    koreanAdd = `${baseConsonant}ㅏ${finalConsonant}(${parenConsonant}ㅡ${finalConsonant})`;
+                    skipNext = true;
+                } else if (nextIsConsonant && nextHasVowelAfter) {
+                    romanAdd = `${current.r}a.(${current.r}a.)`;
+                    ipaAdd = `${current.i}a̰(${parenIPA}ə)`;
+                    koreanAdd = `${baseConsonant}ㅏ(${parenConsonant}ㅡ)`;
+                } else if (!next) {
+                    romanAdd = current.r + "a.";
+                    ipaAdd = `${current.i}a̰(${parenIPA}ə)`;
+                    koreanAdd = `${baseConsonant}ㅏ(${parenConsonant}ㅡ)`;
+                } else {
+                    romanAdd = current.r + "a.";
+                    ipaAdd = `${current.i}a̰(${parenIPA}ə)`;
+                    koreanAdd = `${baseConsonant}ㅏ(${parenConsonant}ㅡ)`;
+                }
+            }
+        }
+        romanResult += romanAdd;
+        ipaResult += ipaAdd;
+        koreanResult += koreanAdd;
+        pos++;
+        if (skipNext) pos++;
+    }
+    
+    // ⭐⭐⭐ 추가 후처리: j 뒤의 ɛ를 ɪ로 변경 (직접 문자열 치환)
+    ipaResult = ipaResult.replace(/jɛ̰/g, 'jɪ̰');
+    ipaResult = ipaResult.replace(/jɛ̀/g, 'jɪ̀');
+    ipaResult = ipaResult.replace(/jɛ́/g, 'jɪ́');
+    ipaResult = ipaResult.replace(/jḛ/g, 'jɪ̰');
+    ipaResult = ipaResult.replace(/jè/g, 'jɪ̀');
+    ipaResult = ipaResult.replace(/jé/g, 'jɪ́');
+    
+    romanEl.innerText = romanResult;
+    ipaEl.innerText = ipaResult;
+    koreanEl.innerText = processKoreanString(koreanResult);
+}
+
+        inputEl.addEventListener('input', convert);
+        convert();
+
+        async function copyToClipboard(id) {
+            const text = document.getElementById(id).innerText;
+            if (!text) return;
+            try {
+                await navigator.clipboard.writeText(text);
+                showToast();
+            } catch(err) {
+                const textarea = document.createElement('textarea');
+                textarea.value = text;
+                document.body.appendChild(textarea);
+                textarea.select();
+                document.execCommand('copy');
+                document.body.removeChild(textarea);
+                showToast();
+            }
+        }
+
+        function showToast() {
+            const toast = document.getElementById('toast');
+            toast.style.opacity = '1';
+            setTimeout(() => {
+                toast.style.opacity = '0';
+            }, 2000);
+        }
+    </script>
+</body>
+</html>
